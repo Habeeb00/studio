@@ -73,13 +73,21 @@ export function ScanExpiryDialog({ open, onOpenChange, onDateScanned }: ScanExpi
         try {
             const result = await extractExpiryDate({ imageDataUri: dataUri });
             if (result.expiryDate) {
-                const [year, month, day] = result.expiryDate.split('-').map(Number);
-                // Note: JS month is 0-indexed, so subtract 1
-                const parsedDate = new Date(year, month - 1, day);
-                 if (isNaN(parsedDate.getTime())) {
+                // The AI returns a date string like "YYYY-MM-DD".
+                // We must be careful with timezones. new Date("2024-05-20") might be May 19 depending on TZ.
+                // Using new Date(year, month-1, day) avoids this.
+                const dateParts = result.expiryDate.split('-').map(Number);
+                if (dateParts.length === 3) {
+                    const [year, month, day] = dateParts;
+                    const parsedDate = new Date(year, month - 1, day);
+                    if (!isNaN(parsedDate.getTime())) {
+                        onDateScanned(parsedDate);
+                    } else {
+                        throw new Error("Invalid date format from AI");
+                    }
+                } else {
                     throw new Error("Invalid date format from AI");
                 }
-                onDateScanned(parsedDate);
             } else {
                  toast({
                     variant: "destructive",
