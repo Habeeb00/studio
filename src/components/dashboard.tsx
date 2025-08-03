@@ -9,6 +9,7 @@ import {
   Trash2,
   AlertTriangle,
   Lightbulb,
+  Package,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { differenceInCalendarDays } from "date-fns";
@@ -54,11 +55,13 @@ import {
 import type { Item, CategoryKey } from "@/lib/types";
 import { CATEGORIES } from "@/lib/types";
 import { mockItems } from "@/data/mock-data";
-import { getExpiryInfo } from "@/lib/utils";
+import { getExpiryInfo, cn } from "@/lib/utils";
 import CategoryIcon from "./category-icon";
 import { AddItemForm } from "./add-item-form";
 import { ExpiryAlertGenerator } from "./expiry-alert-generator";
 import { useToast } from "@/hooks/use-toast";
+
+type StatusFilter = "ALL" | "EXPIRING_SOON" | "EXPIRED";
 
 export default function Dashboard() {
   const [items, setItems] = React.useState<Item[]>([]);
@@ -66,6 +69,7 @@ export default function Dashboard() {
   const [categoryFilter, setCategoryFilter] = React.useState<
     CategoryKey | "ALL"
   >("ALL");
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("ALL");
   const [isAddItemDialogOpen, setAddItemDialogOpen] = React.useState(false);
   const [isSmartSuggestionOpen, setSmartSuggestionOpen] = React.useState(false);
   const [selectedItemForSuggestion, setSelectedItemForSuggestion] = React.useState<Item | null>(null);
@@ -112,19 +116,27 @@ export default function Dashboard() {
   }
 
   const filteredItems = React.useMemo(() => {
+    const now = new Date();
     return items
       .filter((item) =>
         item.name.toLowerCase().includes(search.toLowerCase())
       )
       .filter(
         (item) => categoryFilter === "ALL" || item.category === categoryFilter
-      );
-  }, [items, search, categoryFilter]);
+      )
+      .filter((item) => {
+        if (statusFilter === 'ALL') return true;
+        const daysLeft = differenceInCalendarDays(item.expiryDate, now);
+        if (statusFilter === 'EXPIRING_SOON') return daysLeft >= 0 && daysLeft <= 3;
+        if (statusFilter === 'EXPIRED') return daysLeft < 0;
+        return true;
+      });
+  }, [items, search, categoryFilter, statusFilter]);
 
   const summary = React.useMemo(() => {
     const now = new Date();
     const expiringSoon = items.filter(item => {
-        const diff = (item.expiryDate.getTime() - now.getTime()) / (1000 * 3600 * 24);
+        const diff = differenceInCalendarDays(item.expiryDate, now);
         return diff >= 0 && diff <= 3;
     }).length;
     const expired = items.filter(item => item.expiryDate < now).length;
@@ -158,21 +170,21 @@ export default function Dashboard() {
         </header>
 
         <div className="grid gap-4 md:grid-cols-3 mb-8">
-            <Card>
+            <Card onClick={() => setStatusFilter("ALL")} className={cn("cursor-pointer transition-all", statusFilter === 'ALL' && "ring-2 ring-primary")}>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Total Items</CardTitle>
-                    <span className="text-muted-foreground">{CATEGORIES.PANTRY.icon && <CategoryIcon name={CATEGORIES.PANTRY.icon} className="h-4 w-4"/>}</span>
+                    <Package className="h-4 w-4 text-muted-foreground"/>
                 </CardHeader>
                 <CardContent><div className="text-2xl font-bold">{summary.total}</div></CardContent>
             </Card>
-            <Card>
+            <Card onClick={() => setStatusFilter("EXPIRING_SOON")} className={cn("cursor-pointer transition-all", statusFilter === 'EXPIRING_SOON' && "ring-2 ring-primary")}>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
                     <AlertTriangle className="h-4 w-4 text-warning" />
                 </CardHeader>
                 <CardContent><div className="text-2xl font-bold">{summary.expiringSoon}</div></CardContent>
             </Card>
-            <Card>
+            <Card onClick={() => setStatusFilter("EXPIRED")} className={cn("cursor-pointer transition-all", statusFilter === 'EXPIRED' && "ring-2 ring-primary")}>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Expired Items</CardTitle>
                     <Trash2 className="h-4 w-4 text-destructive" />
